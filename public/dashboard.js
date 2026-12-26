@@ -3,15 +3,19 @@
 // ========== Dashboard ==========
 
 function renderAgents(agents) {
+  const pins = readPins();
+  const recent = currentSort === 'recent' ? readRecent() : {};
+  const isPinned = agent => pins.has(terminalKeyOf(agent));
+  const getRecentTime = agent => recent[terminalKeyOf(agent)] || 0;
   if (agents) agents.sort((a, b) => {
     // Pinned agents always sort first (regardless of currentSort)
-    const pa = isPinned(a.id) ? 1 : 0, pb = isPinned(b.id) ? 1 : 0;
+    const pa = isPinned(a) ? 1 : 0, pb = isPinned(b) ? 1 : 0;
     if (pa !== pb) return pb - pa;
     if (currentSort === 'id') {
       return (a.id || '').localeCompare(b.id || '');
     }
     if (currentSort === 'recent') {
-      const ra = getRecentTime(a.id), rb = getRecentTime(b.id);
+      const ra = getRecentTime(a), rb = getRecentTime(b);
       if (rb !== ra) return rb - ra; // most recent first
     }
     // default: by name, then screen
@@ -52,7 +56,7 @@ function renderAgents(agents) {
 
     return `<div class="${cardClass}" onclick="${clickHandler}">
       ${checkboxHtml}
-      <div class="name-row"><div class="name"><button class="pin-btn ${isPinned(a.id) ? 'pinned' : ''}" onclick="event.stopPropagation(); togglePin('${a.id}')" title="置顶">⭐</button>${a.name}</div>${a.screen ? `<span class="screen-badge">screen: ${a.screen}</span>` : ''}</div>
+      <div class="name-row"><div class="name"><button class="pin-btn ${isPinned(a) ? 'pinned' : ''}" onclick="event.stopPropagation(); togglePin('${a.id}')" title="置顶">⭐</button>${a.name}</div>${a.screen ? `<span class="screen-badge">screen: ${a.screen}</span>` : ''}</div>
       <div class="hostname">${s.hostname||''} &middot; ${s.username||''}@${ip}</div>
       <div class="info-grid">
         ${s.os ? `<div class="info-item">OS: <span>${s.os}</span></div>` : ''}
@@ -79,28 +83,34 @@ function fmtUptime(s) {
 
 // ========== Sort ==========
 
-// Track recently opened agents (persisted in localStorage)
-function getRecentTime(agentId) {
-  const map = JSON.parse(localStorage.getItem('swt-recent') || '{}');
-  return map[agentId] || 0;
+// Agent IDs change on reconnect and can be reused after a server restart.
+// Leave legacy ID-based storage alone: the original terminal is unknowable.
+const PINNED_TERMINALS = 'swt-pinned-terminals';
+const RECENT_TERMINALS = 'swt-recent-terminals';
+
+function readPins() {
+  return new Set(JSON.parse(localStorage.getItem(PINNED_TERMINALS) || '[]'));
+}
+
+function readRecent() {
+  return JSON.parse(localStorage.getItem(RECENT_TERMINALS) || '{}');
 }
 
 function markRecent(agentId) {
-  const map = JSON.parse(localStorage.getItem('swt-recent') || '{}');
-  map[agentId] = Date.now();
-  localStorage.setItem('swt-recent', JSON.stringify(map));
+  const agent = lastAgents.find(a => a.id === agentId);
+  if (!agent) return;
+  const recent = readRecent();
+  recent[terminalKeyOf(agent)] = Date.now();
+  localStorage.setItem(RECENT_TERMINALS, JSON.stringify(recent));
 }
 
-// Pinned agents (favorites) — persisted in localStorage, sorted first
-function isPinned(agentId) {
-  const arr = JSON.parse(localStorage.getItem('swt-pinned') || '[]');
-  return arr.indexOf(agentId) !== -1;
-}
 function togglePin(agentId) {
-  let arr = JSON.parse(localStorage.getItem('swt-pinned') || '[]');
-  if (arr.indexOf(agentId) === -1) arr.push(agentId);
-  else arr = arr.filter(x => x !== agentId);
-  localStorage.setItem('swt-pinned', JSON.stringify(arr));
+  const agent = lastAgents.find(a => a.id === agentId);
+  if (!agent) return;
+  const key = terminalKeyOf(agent);
+  const pins = readPins();
+  if (!pins.delete(key)) pins.add(key);
+  localStorage.setItem(PINNED_TERMINALS, JSON.stringify([...pins]));
   renderAgents(lastAgents);
 }
 
