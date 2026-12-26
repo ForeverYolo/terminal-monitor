@@ -175,4 +175,5 @@ function closeTerminal() {
   document.getElementById('term-overlay').style.opacity = '';
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'connect', agentId: null }));
   showView('dash');
+  if (currentSort === 'recent') renderAgents(lastAgents);
 }
